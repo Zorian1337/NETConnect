@@ -82,6 +82,45 @@ public static class SocketExtensions
     }
     public static SocketBufferStorage GetOrCreateBufferStorage(this Socket Connection) => SocketBufferStorage.InitiateBufferStorage(Connection);
 
+
+    public record UDPPacket(EndPoint remoteEndPoint, byte[] Payload); // Using records with ArrayPool causes the byte to be default allocated as 4096
+    public static async Task<UDPPacket> ReceiveUDPPacketAsync(this Socket Connection)
+    {
+        SocketBufferStorage Storage = Connection.GetOrCreateBufferStorage();
+
+        // CREATES SMART BUFFER TO BE ABLE TO GUARENTEE SINGLE BUFFER ALLOC
+        byte[] Buffer = Storage.GetOrRentSingle(10 * 1024);
+        var memoryBufer = Buffer.AsMemory();
+
+        // EndPoint to hold remote client information
+        EndPoint remoteEndPoint = new IPEndPoint(IPAddress.Any, 0);
+        SocketReceiveFromResult result = default;
+
+        try { result = await Connection.ReceiveFromAsync(memoryBufer, remoteEndPoint); }
+        catch (SocketException ex) when (ex.ErrorCode == 10054)
+        {
+            // This is a normal ICMP feedback under Windows UDP, safely ignore it
+            // Do not rebuild the udpListener here
+        }
+
+        remoteEndPoint = result.RemoteEndPoint;
+
+        int ReceivedBytes = result.ReceivedBytes;
+        //Console.WriteLine($"UDP Received -> {ReceivedBytes}");
+        Console.WriteLine(result.RemoteEndPoint);
+        //if (UDPTest) Console.WriteLine($"UDP Received -> {ReceivedBytes}");
+
+        byte[] FullPacket = Storage.GlobalRent(ReceivedBytes); // need a lifetime, dont overwrite the first index immediately
+        memoryBufer.Slice(0, ReceivedBytes).CopyTo(FullPacket);
+
+        // REMOVED AS ArrayPool DUE TO THE WAY RECORDS INIT OUR byte[] ARRAY -> default Alloc [4096]
+        // Incorrectly states received packets as; 4096 instead of their actual packet amount (if lower)
+        byte[] exact = new byte[ReceivedBytes];
+        Array.Copy(FullPacket, exact, ReceivedBytes);
+
+        return new UDPPacket(result.RemoteEndPoint, exact);
+    }
+
     public static async Task<ReceivedPacket<IPacketHeaderIdentifier>?> ReceiveUDPPacketAsync(this Socket Connection, bool UDPTest = false)
     {
         ReceivedPacket<IPacketHeaderIdentifier> Received = default;
@@ -94,7 +133,15 @@ public static class SocketExtensions
 
         // EndPoint to hold remote client information
         EndPoint remoteEndPoint = new IPEndPoint(IPAddress.Any, 0);
-        SocketReceiveFromResult result = await Connection.ReceiveFromAsync(memoryBufer, remoteEndPoint);
+        SocketReceiveFromResult result = default;
+
+        try { result = await Connection.ReceiveFromAsync(memoryBufer, remoteEndPoint); }
+        catch (SocketException ex) when (ex.ErrorCode == 10054)
+        {
+            // This is a normal ICMP feedback under Windows UDP, safely ignore it
+            // Do not rebuild the udpListener here
+        }
+
         remoteEndPoint = result.RemoteEndPoint; // remoteEndPoint wouldnt get populated for some reason
 
         int ReceivedBytes = result.ReceivedBytes;
