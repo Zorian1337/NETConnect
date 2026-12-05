@@ -32,7 +32,6 @@ public class PacketEncrypted
     public int GetDataLength(byte[] Packet) => ((Packet.Length - 12) - 16);
     public byte[] Decrypt(byte[] Key) => ChaCha.Decrypt(Key, nonce, tag, data);
 
-
     public byte[] ToBinary()
     {
         int DataSize = this.data.Length;
@@ -54,4 +53,24 @@ public class PacketEncrypted
 
         return data.ToArray();
     }
+
+    public static PacketEncrypted FromBinary(Span<byte> Payload)
+    {
+        PacketEncrypted encrypted = new PacketEncrypted();
+
+        int dataLength = Payload.Length - (12 + 16);
+
+        encrypted.data = Payload.Slice(0, dataLength).ToArray();
+        encrypted.nonce = Payload.Slice(dataLength, 12).ToArray();
+        encrypted.tag = Payload.Slice(dataLength + 12, 16).ToArray();
+
+        return encrypted;
+    }
+
+    public static byte[] DecryptFromBinary(byte[] Key, Span<byte> Payload)
+    {
+        PacketEncrypted encrypted = FromBinary(Payload);
+        return encrypted.Decrypt(Key);
+    }
+        
 }

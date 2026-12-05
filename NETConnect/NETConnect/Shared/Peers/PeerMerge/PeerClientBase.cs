@@ -2,6 +2,7 @@
 using NETConnect.Shared.Packet;
 using NETConnect.Shared.Packet.Headers;
 using NETConnect.Shared.Packet.Transport;
+using NETConnect.Shared.Packet.Transport.Security;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,12 +16,11 @@ public class PeerClientBase
 {
     public Peer Self { get; set; }
 
-
-
     public ISocketTransport Tcp { get; set; }
     public ISocketTransport Udp { get; set; }
     public CancellationTokenSource TokenSource { get; set; }
     public CryptoContext Crypto { get; set; } = new();
+    public AuthenticatedSession SessionKey { get; set; }
 
     public  event Action? OnSecureChannelEstablished;
     public PeerClientBase(ref Peer self)
@@ -84,6 +84,14 @@ public class PeerClientBase
         }
     }
 
+    public void UpdateSessionKey(AuthenticatedSession session) => SessionKey = session;
+
+    public async Task SendAsEncryptedAsync(bool Reliable, CancellationToken ct, byte[]? Payload = default, PacketType Type = PacketType.Data, PacketAction Action = PacketAction.NONE, PacketRoute? Route = default, Guid? RecipientPeerId = default)
+    {
+        if(Payload is not null) Payload = PacketEncrypted.Encrypt(SessionKey.Secret, Payload).ToBinary();
+        await (Reliable ? Tcp : Udp).SendAsync(ct, Payload, Type, Action, Route, RecipientPeerId);
+    }
+
     public async Task SendAsync(bool Reliable, CancellationToken ct, byte[]? Payload = default, PacketType Type = PacketType.Data, PacketAction Action = PacketAction.NONE, PacketRoute? Route = default, Guid? RecipientPeerId = default) => 
         await (Reliable ? Tcp : Udp).SendAsync(ct, Payload, Type, Action, Route, RecipientPeerId);
 
@@ -114,8 +122,6 @@ public class PeerClientBase
         Console.WriteLine(Udp.Incoming.WaitToReadAsync(ct));
         var tpList = await Tcp.Incoming.ReadAllAsync(ct).ToListAsync();
         var upList = await Udp.Incoming.ReadAllAsync(ct).ToListAsync();
-
-        
 
         if (upList is null) Console.WriteLine("");
         Console.WriteLine(upList?.Count());

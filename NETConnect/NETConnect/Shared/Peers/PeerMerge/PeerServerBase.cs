@@ -1,6 +1,7 @@
 ﻿using NETConnect.MyExtensions;
 using NETConnect.Shared.Packet.Headers;
 using NETConnect.Shared.Packet.Transport;
+using NETConnect.Shared.Packet.Transport.Security;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -16,8 +17,8 @@ public class PeerServerBase
     public Peer Self { get; set; }
     public ISocketTransport Tcp { get; set; }
     public ISocketTransport Udp { get; set; }
-    public Dictionary<Guid, PeerServerClient> ConnectedClients = new Dictionary<Guid, PeerServerClient>();
 
+    public Dictionary<Guid, PeerServerClient> ConnectedClients = new Dictionary<Guid, PeerServerClient>();
     public event Action<PeerServerClient>? OnSecureChannelEstablished;
 
     public PeerServerBase(ref Peer self)

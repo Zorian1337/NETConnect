@@ -1,4 +1,5 @@
-﻿using NETConnect.Shared.Platform;
+﻿using NETConnect.Shared.IO;
+using NETConnect.Shared.Platform;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -105,6 +106,9 @@ public class PacketHeader : IPacketHeaderIdentifier
     16 + // RecipientPeerId
     1;   // TTL
 
+
+
+
     public const ushort MAGIC = 0x4E43;
  
 
@@ -114,7 +118,7 @@ public class PacketHeader : IPacketHeaderIdentifier
 
     public ushort Magic { get; set; } = MAGIC;              // "NC" 2 bytes
     public byte Version { get; set; } = 2;                  // 1 byte 
-    public byte HeaderLength { get; set; } = HeaderSize;    // 1 bytes
+    public byte HeaderLength { get; set; }  = HeaderSize;   // 1 bytes
     public int PayloadLength { get; set; }                  // 4 bytes
 
     /// <summary>
@@ -138,7 +142,8 @@ public class PacketHeader : IPacketHeaderIdentifier
     public Guid RecipientPeerId { get; set; } = Guid.Empty; // 16 bytes
 
     public byte TTL { get; set; } = 1;                      // 1 bytes
-                                                            // ADD SIGNATURE FIELD FOR DATA INTEGRITY
+
+    //public byte[] Signature { get; set; }                   // ADD SIGNATURE FIELD FOR DATA INTEGRITY - Doesnt need to be included in header could be an extension of encryptedpacket 
 
 
 
@@ -205,6 +210,34 @@ public class PacketHeader : IPacketHeaderIdentifier
 
     public byte[] ToBinaryHeader(byte[]? Payload = null)
     {
+        //int payloadLength = Payload?.Length ?? 0;
+        //this.PayloadLength = payloadLength;
+
+        //FixedOffsets PacketHeaderOffset = new FixedOffsets("PacketHeader",
+        //    new FixedOffset("Magic", Magic, 2),
+        //    new FixedOffset("Version", Version, 1),
+        //    new FixedOffset("HeaderLength", HeaderLength, 1),   // HeaderLength isnt populated at this time with this dynamic generation method
+        //    new FixedOffset("PayloadLength", PayloadLength, 4),
+        //    new FixedOffset("SentAt", SentAt, 8),
+        //    new FixedOffset("PacketId", PacketId, 8),
+        //    new FixedOffset("Type", (byte)Type, 1),
+        //    new FixedOffset("Action", (byte)Action, 1),
+        //    new FixedOffset("Encoding", (byte)Encoding, 1),
+        //    new FixedOffset("Encryption", (byte)Encryption, 1),
+        //    new FixedOffset("Route", (byte)Route, 1),
+        //    new FixedOffset("OriginPeerId", OriginPeerId, 16),
+        //    new FixedOffset("LastHopId", LastHopId, 16),
+        //    new FixedOffset("RecipientPeerId", RecipientPeerId, 16),
+        //    new FixedOffset("TTL", TTL, 1));
+
+        //byte hLength = (byte)PacketHeaderOffset.GetOffsetRange().Max;
+        //PacketHeaderOffset.UpdateItem("HeaderLength", hLength);
+
+        //byte[] pHeader = PacketHeaderOffset.ToBinary();
+        //Console.WriteLine(BitConverter.ToString(pHeader));
+        //return pHeader;
+
+        #region old...
         Span<byte> data = new byte[HeaderSize];
 
         int offset = 0;
@@ -256,84 +289,94 @@ public class PacketHeader : IPacketHeaderIdentifier
         }
 
         return data.ToArray();
+        #endregion old...
     }
 
-    public static PacketHeader? FromBinaryHeader(byte[] data)
-    {
-        Span<byte> buffer = data.AsSpan();
+    //public static PacketHeader? FromBinaryHeader(byte[] data)
+    //{
 
-        if (buffer.Length < 2) return null;
 
-        int offset = 0;
-        ushort magic = BinaryPrimitives.ReadUInt16LittleEndian(buffer);
-        offset += 2;
-        if (magic != 0x4E43) return null; // reject packet if its not our magic
-        Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
 
-        byte Version = buffer[offset++];
-        byte HeaderLength = buffer[offset++];
+    //    Span<byte> buffer = data.AsSpan();
 
-        // LIMITS VERSION AT 2 RIGHT NOW 
-        // ALSO PREVENTS INVALID HEADER SIZES
-        if (Version != 2 || HeaderLength != HeaderSize) return null;
-        Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
+    //    if (buffer.Length < 2) return null;
 
-        int PayloadLength = BinaryPrimitives.ReadInt32LittleEndian(buffer[offset..]);
-        //Console.WriteLine($"PayloadLength: {PayloadLength}");
-        offset += 4;
+    //    int offset = 0;
+    //    ushort magic = BinaryPrimitives.ReadUInt16LittleEndian(buffer);
+    //    offset += 2;
+    //    if (magic != 0x4E43) return null; // reject packet if its not our magic
+    //    Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
 
-        long SentAt = BinaryPrimitives.ReadInt64LittleEndian(buffer[offset..]);
-        offset += 8;
+    //    byte Version = buffer[offset++];
+    //    byte HeaderLength = buffer[offset++];
 
-        ulong PacketID = BinaryPrimitives.ReadUInt64LittleEndian(buffer[offset..]);
-        offset += 8;
+    //    //FixedOffsets.FixedArrayOffsets["PacketHeader"].
 
-        PacketType Type = (PacketType)buffer[offset++];
-        PacketAction Action = (PacketAction)buffer[offset++];
-        PacketEncoding Encoding = (PacketEncoding)buffer[offset++];
-        PacketEncryption Encryption = (PacketEncryption)buffer[offset++];
-        PacketRoute Route = (PacketRoute)buffer[offset++];
+    //    // LIMITS VERSION AT 2 RIGHT NOW 
+    //    // ALSO PREVENTS INVALID HEADER SIZES
+    //    if (Version != 2 || HeaderLength != HeaderSize) return null; //|| HeaderLength != HeaderSize
+    //    Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
 
-        Guid originPeerId = new Guid(buffer.Slice(offset, 16));
-        offset += 16;
+    //    int PayloadLength = BinaryPrimitives.ReadInt32LittleEndian(buffer[offset..]);
+    //    //Console.WriteLine($"PayloadLength: {PayloadLength}");
+    //    offset += 4;
 
-        Guid lastHopId = new Guid(buffer.Slice(offset, 16));
-        offset += 16;
+    //    long SentAt = BinaryPrimitives.ReadInt64LittleEndian(buffer[offset..]);
+    //    offset += 8;
 
-        Guid recipientPeerId = new Guid(buffer.Slice(offset, 16));
-        offset += 16;
+    //    ulong PacketID = BinaryPrimitives.ReadUInt64LittleEndian(buffer[offset..]);
+    //    offset += 8;
 
-        byte TTL = buffer[offset];
+    //    PacketType Type = (PacketType)buffer[offset++];
+    //    PacketAction Action = (PacketAction)buffer[offset++];
+    //    PacketEncoding Encoding = (PacketEncoding)buffer[offset++];
+    //    PacketEncryption Encryption = (PacketEncryption)buffer[offset++];
+    //    PacketRoute Route = (PacketRoute)buffer[offset++];
 
-        return new PacketHeader()
-        {
-            Magic = magic,
-            Version = Version,
-            HeaderLength = HeaderLength,
-            PayloadLength = PayloadLength,
-            SentAt = SentAt,
-            PacketId = PacketID,
-            Action = Action,
-            Encoding = Encoding,
-            Encryption = Encryption,
-            Route = Route,
-            OriginPeerId = originPeerId,
-            LastHopId = lastHopId,
-            RecipientPeerId = recipientPeerId,
-            TTL = TTL
-        };
+    //    Guid originPeerId = new Guid(buffer.Slice(offset, 16));
+    //    offset += 16;
 
-    }
+    //    Guid lastHopId = new Guid(buffer.Slice(offset, 16));
+    //    offset += 16;
+
+    //    Guid recipientPeerId = new Guid(buffer.Slice(offset, 16));
+    //    offset += 16;
+
+    //    byte TTL = buffer[offset];
+
+    //    return new PacketHeader()
+    //    {
+    //        Magic = magic,
+    //        Version = Version,
+    //        HeaderLength = HeaderLength,
+    //        PayloadLength = PayloadLength,
+    //        SentAt = SentAt,
+    //        PacketId = PacketID,
+    //        Action = Action,
+    //        Encoding = Encoding,
+    //        Encryption = Encryption,
+    //        Route = Route,
+    //        OriginPeerId = originPeerId,
+    //        LastHopId = lastHopId,
+    //        RecipientPeerId = recipientPeerId,
+    //        TTL = TTL
+    //    };
+
+    //}
 
     public static PacketHeader FromBinaryHeader(Span<byte> buffer)
     {
+        //FixedOffsets PacketHeader = FixedOffsets.FixedArrayOffsets["PacketHeader"];
+        //return PacketHeader.FromBinary<PacketHeader>(buffer);
+
+        //Console.WriteLine("running");
         if (buffer.Length < 2) return default;
 
         int offset = 0;
         ushort magic = BinaryPrimitives.ReadUInt16LittleEndian(buffer);
         offset += 2;
         if (magic != 0x4E43) return default; // reject packet if its not our magic
-                                             //Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
+        Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
 
         byte Version = buffer[offset++];
         byte HeaderLength = buffer[offset++];

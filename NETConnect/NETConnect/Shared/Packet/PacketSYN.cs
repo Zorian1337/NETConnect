@@ -93,6 +93,15 @@ public class PacketSYN
     }
 
 
+    public override bool Equals(object? obj) =>
+        obj is PacketSYN other
+        && Platform == other.Platform
+        && ByteArraysEqual(IdentityKey, other.IdentityKey)
+        && ByteArraysEqual(PublicKey, other.PublicKey)
+        && ByteArraysEqual(Signature, other.Signature);
+
+    private static bool ByteArraysEqual(byte[]? a, byte[]? b) =>
+    ReferenceEquals(a, b) || (a is not null && b is not null && a.AsSpan().SequenceEqual(b));
 
     public static void DetectPlatformInformation()
     {

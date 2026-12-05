@@ -148,10 +148,14 @@ public static class SocketExtensions
         byte[] FullPacket = Storage.GlobalRent(FullPacketLength);
         FullPacketSpan.CopyTo(FullPacket);
 
-        PacketHeader Header = PacketHeader.FromBinaryHeader(FullPacketSpan.Slice(0, info.HeaderLength)); 
+        // PROBABLY COPY PASTABLE FROM HERE
+        // MAKE THIS INTO A FUNCTION LATER FOR EASY REUSE?
+        PacketHeader Header = PacketHeader.FromBinaryHeader(FullPacketSpan.Slice(0, info.HeaderLength));
+
+
         ReceivedPacket<IPacketHeaderIdentifier> Received = new ReceivedPacket<IPacketHeaderIdentifier>(FullPacket, Header, true);
 
-        // SORT PACKAGE DIRECTION AND DECRYPTION HERE 
+        
 
         FullPacket = null; 
         return Received;

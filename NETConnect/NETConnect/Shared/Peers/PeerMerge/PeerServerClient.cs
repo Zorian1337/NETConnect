@@ -1,8 +1,10 @@
 ﻿using NETConnect.Shared.Packet.Headers;
 using NETConnect.Shared.Packet.Transport;
+using NETConnect.Shared.Packet.Transport.Security;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using static System.Collections.Specialized.BitVector32;
 
 namespace NETConnect.Shared.Peers.PeerMerge;
 
@@ -14,7 +16,8 @@ public class PeerServerClient
     public ISocketTransport Tcp { get; set; }
     public ISocketTransport Udp { get; set; }
     public CancellationToken Token { get; set; }
-    public CryptoContext Crypto { get; set; } = new();
+    //public CryptoContext Crypto { get; set; } = new();
+    public AuthenticatedSession SessionKey { get; set; }
 
     public PeerServerClient(ref PeerServerBase Server, TCPTransport Tcp, CancellationToken Token)
     {
@@ -22,6 +25,7 @@ public class PeerServerClient
         this.Tcp = Tcp;
     }
 
+    public void UpdateSessionKey(AuthenticatedSession session) => SessionKey = session;
     public async Task SendAsync(bool Reliable, CancellationToken ct, byte[]? Payload = default, PacketType Type = PacketType.Data, PacketAction Action = PacketAction.NONE, PacketRoute? Route = default, Guid? RecipientPeerId = default)
     {
         Console.WriteLine("SERVER SENDING TO CLIENT");
