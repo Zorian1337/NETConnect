@@ -95,6 +95,7 @@ public static class SocketExtensions
         // EndPoint to hold remote client information
         EndPoint remoteEndPoint = new IPEndPoint(IPAddress.Any, 0);
         SocketReceiveFromResult result = await Connection.ReceiveFromAsync(memoryBufer, remoteEndPoint);
+        remoteEndPoint = result.RemoteEndPoint; // remoteEndPoint wouldnt get populated for some reason
 
         int ReceivedBytes = result.ReceivedBytes;
         //if (UDPTest) Console.WriteLine($"UDP Received -> {ReceivedBytes}");
@@ -111,7 +112,6 @@ public static class SocketExtensions
 
         PacketHeader Header = PacketHeader.FromBinaryHeader(memoryBufer.Span.Slice(0, info.HeaderLength));
         Received = new ReceivedPacket<IPacketHeaderIdentifier>(FullPacket, Header, true);
-
 
         if (UDPTest) Console.WriteLine($"UDP -> {Received.ToIndentedJSON()}");
         FullPacket = null;
@@ -170,6 +170,16 @@ public static class SocketExtensions
         byte[] FullPacket = Header.ToBinaryHeader(Payload);
 
         return await Connection.SendAsync(FullPacket.AsMemory());
+    }
+
+    public static async ValueTask<int> SendUDPPacketAsync(this Socket Connection, EndPoint? RemoteEndPoint, byte[] Payload)
+    {
+        int sentBytes = -1;
+        try { sentBytes = await Connection.SendToAsync(Payload.AsMemory(), RemoteEndPoint); }
+        catch (Exception Ex) { Console.WriteLine(Ex.ToString()); }
+        //Console.WriteLine($"sent UDP bytes: {sentBytes}");
+
+        return sentBytes;
     }
 
     public static async ValueTask<int> SendUDPPacketAsync(this Socket Connection, EndPoint? RemoteEndPoint, PacketHeader Header, byte[]? Payload = null)

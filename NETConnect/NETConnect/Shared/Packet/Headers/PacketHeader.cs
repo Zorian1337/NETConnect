@@ -376,7 +376,7 @@ public class PacketHeader : IPacketHeaderIdentifier
         ushort magic = BinaryPrimitives.ReadUInt16LittleEndian(buffer);
         offset += 2;
         if (magic != 0x4E43) return default; // reject packet if its not our magic
-        Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
+        //Console.WriteLine($"[DEBUG]:FromBinaryHeader -> Magic valid");
 
         byte Version = buffer[offset++];
         byte HeaderLength = buffer[offset++];
