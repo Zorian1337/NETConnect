@@ -359,6 +359,71 @@ public static class SocketExtensions
                     return null;
                 }
 
+                // THIS IS ALSO MEANT FOR US 
+                // GOSSIP TO OTHER PEERS BASED ON TTL
+                Console.WriteLine("Peer received packet meant to gossip [Select based on TTL]");
+
+                // IF THIS GOSSIP HAS A RECIPIENT END THE GOSSIP THERE
+                // MAYBE ADD AN OPTION TO CONTINUE BUT TARGET FOR RECIPIENT 
+                // MAYBE EVERYONE WHO RECEIVES IT CAN GET REPORTED BACK TO THE ORIGIN PEER?
+
+                // Store reference to this ReceivedPacket as is then modify for gossip
+                ReceivedPacket<IPacketHeaderIdentifier> Received = new ReceivedPacket<IPacketHeaderIdentifier>(Packet, Header, true);
+
+                if (Header.TTL > 0)
+                {
+                    byte[] GossipPacket = Received.GetFullPacketCopy();
+                    Span<byte> GossipPacketSpan = GossipPacket.AsSpan();
+
+                    // UPDATE PACKET TTL AND LASTHOPID SO WE CAN KEEP TRACK OF PREVIOUS SENDER
+
+                    int offset = Header.HeaderLength - 33;
+                    Helper.Self.PeerId.TryWriteBytes(GossipPacketSpan[offset..]);
+                    //GossipPacketSpan[Header.HeaderLength - 33] = // this was already disabled
+
+                    byte newTTL = (byte)(Header.TTL - 1);
+                    GossipPacketSpan[Header.HeaderLength - 1] = newTTL;
+
+                    Console.WriteLine($"Message to gossip => {BitConverter.ToString(GossipPacket)}");
+                    Helper.Self.GossipForward(GossipPacket, Header, Math.Min(2, Helper.Self.ConnectedPeers.Count()), Helper.Self.PeerId);
+                }
+
+                // Signals ArrayPool Transfer
+                Packet = null;
+
+                return Received;
+            }
+        }
+        else if (Header.RecipientPeerId == Helper.Self.PeerId)
+        {
+            Debug.WriteLine("Peer received packet meant for them [PeerId]");
+            ReceivedPacket<IPacketHeaderIdentifier> Received = new ReceivedPacket<IPacketHeaderIdentifier>(Packet, Header, true);
+
+            // Signals ArrayPool Transfer
+            Packet = null;
+
+            return Received;
+        }
+        else
+        {
+            Debug.WriteLine("Peer received packet that is included in the unkown scope");
+            // FORWARD OUR PACKET HERE BASED ON WHATEVER ROUTING RULES WE HAVE 
+            // OR DIRECTLY TO THE RECIPIENT ITS MEANT FOR 
+            // BROADCAST 
+
+            // NOT SURE WHAT THIS SCOPE IS FOR REALLY AS EVERYTHING ELSE IS DEFINED ABOVE
+
+            return null;
+        }
+
+        //Received = new ReceivedPacket<IPacketHeaderIdentifier>(Packet, Header, true);
+
+        //// SIGNALED ArrayPool Transfer
+        //Packet = null;
+
+        return null;
+    }
+
     public static bool TryBindToAvailablePort(this Socket Connection, out IPEndPoint? boundEndPoint, int minRange = 55000, int maxIncrement = 100)
     {
         boundEndPoint = null;
