@@ -248,6 +248,117 @@ public static class SocketExtensions
         return sentBytes;
     }
 
+    public static async Task<ReceivedPacket<IPacketHeaderIdentifier>?> PacketValidationDeliverySystem(byte[] Packet, PacketHeader Header)
+    {
+        // CHECK IF WE NEED TO FORWARD THIS PACKET**
+        // - IGNORE PACKETS WE'VE ALREADY SEEN
+        // - ONLY CONSUME PACKET IF ITS MEANT FOR US 
+        // - REFER TO SEND FOR COMPLETE INFORMATION
+
+        //  IGNORE HERE BEFORE PROCESSING
+        //      DECREMENT TTL
+
+        //  - REJECT PACKET IF SentAt is older than 60 seconds
+
+        long currentTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long age = currentTime - Header.SentAt;
+
+        bool IsExpired = age > (60 * 1000);
+        bool isDesynced = age < -10000;
+        // PREVENT OLD PACKETS AND DESYNCED CLOCK 
+        if (IsExpired || isDesynced)
+        {
+            Console.WriteLine($"expired: {IsExpired}");
+            Console.WriteLine($"desync: {isDesynced}");
+            return null;
+        }
+        //Console.WriteLine("valid age");
+
+        // REJECT PACKETS WE'VE ALREADY SEEN and STORE PACKETS WE'VE JUST SEEN TO LATER REJECT
+        if (PackerTracker.IsPacketSeen(Header.OriginPeerId, Header.PacketId, Header.SentAt)) return null;
+        //Console.WriteLine("packet not seen");
+
+        #region old stat tracking for peers...
+        // OLD IMPLEMENTATION OF STAT TRACKING
+        //PeerTable? Peer;
+        //if (Helper.IsServer()) Peer = Helper.Self.TCPServer.MyPeerTable;//.NetStats.TotalBytesRead += bytesRead;
+        //else
+        //{
+        //    var H = Header;
+        //    Peer = Helper.Self.ConnectedPeers.Find(x => x.PeerId == H.OriginPeerId);
+        //}
+
+        //if (Peer is not null)
+        //{
+        //    Peer.NetStats.TotalBytesRead += readBytes;
+        //    Peer.NetStats.LastUpdated = DateTime.UtcNow;
+        //}
+        #endregion
+
+        //Console.WriteLine(Peer.ToJSON(new System.Text.Json.JsonSerializerOptions() { WriteIndented = true}));
+
+        if (Header.RecipientPeerId == Guid.Empty)
+        {
+            // IF EMPTY AND DIRECT, ITS MEANT FOR US
+            if (Header.Route == PacketRoute.Direct)
+            {
+                Debug.WriteLine("Peer received packet meant for them [no PeerId, and Direct]");
+
+                ReceivedPacket<IPacketHeaderIdentifier> Received = new ReceivedPacket<IPacketHeaderIdentifier>(Packet, Header, true);
+
+                //if (Received is null) Console.WriteLine("rc null");
+                //else Console.WriteLine("rc not null");
+                // Signals ArrayPool Transfer
+                Packet = null;
+
+                return Received;
+            }
+            else if (Header.Route == PacketRoute.Broadcast)
+            {
+                // THIS IS MEANT FOR US 
+                // DO NOT REBROADCAST EVEN USING TTL 
+                // NOTE: APPARENTLY REBROADING IS A "REAL BROADCAST",SO WE WILL DISREGARD ABOVE...
+                Console.WriteLine("Peer received packet meant for everyone [Broadcast]");
+
+                ReceivedPacket<IPacketHeaderIdentifier> Received = new ReceivedPacket<IPacketHeaderIdentifier>(Packet, Header, true);
+
+                // RIPPED FROM GOSSIP ROUTE [8-21-26]
+                // WILL NEED TO CONVERT TO A FUNCTION SOON
+
+                Console.WriteLine();
+                if (Header.TTL > 0)
+                {
+                    byte[] BroadcastPacket = Received.GetFullPacketCopy();
+                    Span<byte> BroadcastPacketSpan = BroadcastPacket.AsSpan();
+
+                    // UPDATE PACKET TTL AND LASTHOPID SO WE CAN KEEP TRACK OF PREVIOUS SENDER
+
+                    int offset = Header.HeaderLength - 33;
+                    Helper.Self.PeerId.TryWriteBytes(BroadcastPacketSpan[offset..]);
+
+                    byte newTTL = (byte)(Header.TTL - 1);
+                    BroadcastPacketSpan[Header.HeaderLength - 1] = newTTL;
+
+                    Console.WriteLine($"Message to broadcast => {BitConverter.ToString(BroadcastPacket)}");
+                    Console.WriteLine($"forwarding to more peers -> {newTTL}");
+                    Helper.Self.BroadcastForward(BroadcastPacket, Header, Helper.Self.PeerId);
+                }
+
+                // Signals ArrayPool Transfer
+                Packet = null;
+
+                return Received;
+            }
+            else if (Header.Route == PacketRoute.Gossip)
+            {
+                // IF WE ARE STILL AUTHENTICATING WE ONLY WANT TO PASS THIS INFORMATION AROUND
+                // DO NOT CONSUME THIS UNTIL AUTHENTICATION IS COMPLETE
+                if (Helper.IsAuthenticating)
+                {
+                    Console.WriteLine("this is still authenticating letsskip!");
+                    return null;
+                }
+
     public static bool TryBindToAvailablePort(this Socket Connection, out IPEndPoint? boundEndPoint, int minRange = 55000, int maxIncrement = 100)
     {
         boundEndPoint = null;
