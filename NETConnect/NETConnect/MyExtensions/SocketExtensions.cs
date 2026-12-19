@@ -16,6 +16,12 @@ using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace NETConnect.MyExtensions;
 
+// not sure why I went about it this way, 
+// needs to return as ReceivedPacket<IPacketHeaderIdentifier>
+// all relavent packet information is stored there.
+// I understand now; Two seperate returns, one uses our Packet Storage the other doesnt.
+public record UDPPacket(EndPoint remoteEndPoint, byte[] Payload); // Using records with ArrayPool causes the byte to be default allocated as 4096
+
 public static class SocketExtensions
 {
     public static Dictionary<Socket, SocketBufferStorage> BufferStorage = new Dictionary<Socket, SocketBufferStorage>();
