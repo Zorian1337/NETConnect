@@ -26,15 +26,42 @@ public record UDPPacket(EndPoint remoteEndPoint, byte[] Payload); // Using recor
 public static class SocketExtensions
 {
     public static Dictionary<Socket, SocketBufferStorage> BufferStorage = new Dictionary<Socket, SocketBufferStorage>();
+
+    // we can pretty much stuff from information per socket about encryption, just need a clean way to go about udp/tcp.
+    // - Storing keys per socket would be a quick way to get it and wouldnt be as instrusive, compared to old PacketHelper
+    // - We really only need to be able to access the same set of keys for both TCP/UDP so probably once UDP springs up we grab it straight from the TCP as ref
     public record SocketBufferStorage(Socket Connection)
     {
+        /// <summary>
+        /// Used to recall the owner of this BufferStorage.
+        /// Usage in SocketBufferStoage Optional for simplicity.
+        /// </summary>
+        public Guid? PeerId { get; set; } 
         public ArrayPool<byte> Pool = ArrayPool<byte>.Shared;
+
+        public bool IsTCP
+        {
+            get
+            {
+                if (Connection.ProtocolType == ProtocolType.Tcp) return true;
+                else return false;
+            }
+        }
+
+        public bool IsUDP
+        {
+            get
+            {
+                if (Connection.ProtocolType == ProtocolType.Udp) return true;
+                else return false;
+            }
+        }
 
         public NetworkStream GetNetworkStream
         {
             get
             {
-                if (Connection.ProtocolType != ProtocolType.Tcp || !Connection.Connected)
+                if (!IsTCP || !Connection.Connected)
                 {
                     GetNetworkStream = default;
                     return default;
@@ -72,7 +99,13 @@ public static class SocketExtensions
         public void GlobalReturn(byte[] array, bool clearArray = false) => Pool.Return(array, clearArray);
 
 
-        public static SocketBufferStorage InitiateBufferStorage(Socket Connection)
+        /// <summary>
+        /// Links this SocketBufferStoage to a specific PeerId.
+        /// One PeerId can have multiple SocketBufferStorage linked, but needs to be one per Protocol.
+        /// </summary>
+        /// <param name="peerId"></param>
+        public void RegisterPeerId(Guid peerId) => PeerId = peerId; 
+        public static SocketBufferStorage InitiateBufferStorage(Socket Connection, Guid? PeerId = null)
         {
             // USE THIS FUNCTION TO CLEAR OUT DEAD SOCKETS; still not doing so yet lmao
 
@@ -81,13 +114,15 @@ public static class SocketExtensions
                 // anything that needs to be inited here will be
                 storage = new SocketBufferStorage(Connection);
 
-                if(BufferStorage.TryAdd(Connection, storage)) return storage;
+                if(PeerId is not null) storage.RegisterPeerId(PeerId.Value);
+                if (BufferStorage.TryAdd(Connection, storage)) return storage;
             }
 
             return storage;
         }
     }
-    public static SocketBufferStorage GetOrCreateBufferStorage(this Socket Connection) => SocketBufferStorage.InitiateBufferStorage(Connection);
+
+    public static SocketBufferStorage GetOrCreateBufferStorage(this Socket Connection, Guid? PeerId = null) => SocketBufferStorage.InitiateBufferStorage(Connection, PeerId);
 
 
     public static async Task<UDPPacket> ReceiveUDPAsync(this Socket Connection)
@@ -172,7 +207,7 @@ public static class SocketExtensions
         return Received;
     }
 
-    public static async Task<ReceivedPacket<IPacketHeaderIdentifier>?> ReceiveTCPPacketAsync(this Socket Connection, int Timeout = 0) 
+    public static async Task<ReceivedPacket<IPacketHeaderIdentifier>?> ReceiveTCPPacketAsync(this Socket Connection, int Timeout = 0) // Timeout isnt used, Old implementation used it. (didnt work well)
     {
         // FIND NETWORK STREAM ATTACHED TO SOCKET AND READ THAT
 
@@ -206,9 +241,8 @@ public static class SocketExtensions
         PacketHeader Header = PacketHeader.FromBinaryHeader(FullPacketSpan.Slice(0, info.HeaderLength));
 
 
-        ReceivedPacket<IPacketHeaderIdentifier> Received = new ReceivedPacket<IPacketHeaderIdentifier>(FullPacket, Header, true);
-
-        
+        //ReceivedPacket<IPacketHeaderIdentifier>? Received = await Connection.PacketValidationDeliverySystem(FullPacket, Header);    // poc 
+        ReceivedPacket<IPacketHeaderIdentifier> Received = new ReceivedPacket<IPacketHeaderIdentifier>(FullPacket, Header, true);     // legacy
 
         FullPacket = null; 
         return Received;
@@ -245,7 +279,7 @@ public static class SocketExtensions
         return sentBytes;
     }
 
-    public static async Task<ReceivedPacket<IPacketHeaderIdentifier>?> PacketValidationDeliverySystem(byte[] Packet, PacketHeader Header)
+    public static async Task<ReceivedPacket<IPacketHeaderIdentifier>?> PacketValidationDeliverySystem(this Socket Connection, byte[] Packet, PacketHeader Header)
     {
         // CHECK IF WE NEED TO FORWARD THIS PACKET**
         // - IGNORE PACKETS WE'VE ALREADY SEEN
