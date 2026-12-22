@@ -18,16 +18,13 @@ public sealed class TCPTransport : ISocketTransport
     /// This will only be valid for direct entities.
     /// Client and Server will have valid values, not ServerClients.
     /// </summary>
-    public Peer Self { get; set; } 
-
-
+    public Peer Self { get; set; }
     public Socket _socket { get; set; }
     private SocketBufferStorage Storage { get; set; }
     public bool IsConnected => _socket.Connected;
     public EndPoint? RemoteEndPoint { get; private set; }
     private Channel<ReceivedPacket<IPacketHeaderIdentifier>> _channel { get; set; }
     public ChannelReader<ReceivedPacket<IPacketHeaderIdentifier>> Incoming => _channel.Reader;
-
 
     public TCPTransport(Socket Connection)
     {
